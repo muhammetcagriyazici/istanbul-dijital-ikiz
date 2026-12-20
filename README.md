@@ -7,8 +7,7 @@
 - **"Bu bölge kapanırsa ne olur?"** senaryolarını çalıştırıyor.
 - Doğal dildeki soruları, ikizin araçlarını kendisi çağıran bir **LLM ajanıyla** cevaplıyor.
 
-Hepsi 3D bir harita üzerinde gösteriliyor. Proje, ücretsiz kotalara sığacak şekilde
-Google Cloud Run'a kurulmak üzere hazırlandı.
+Hepsi 3D bir harita üzerinde gösteriliyor.
 
 **▶ Canlı demo (sunucusuz):** https://muhammetcagriyazici.github.io/istanbul-dijital-ikiz/
 Graph Neural Network **tarayıcınızda** çalışıyor (onnxruntime-web). Sayfa açılırken tarayıcıdaki
@@ -97,59 +96,6 @@ Senaryo sonuçları arayüzde bu uyarıyla gösteriliyor.
 | [`ikiz/api/app.py`](ikiz/api/app.py) | FastAPI uç noktaları: `/durum`, `/senaryo`, `/sor`, `/canli`, `/metrics` ve arayüz. |
 | [`web/index.html`](web/index.html) | 3D harita: zaman makinesi, tahmin ufukları, tıklayarak senaryo, canlı indeks, asistan. |
 | [`infra/`](infra/) | Terraform: Cloud Run (0'a ölçeklenir), Artifact Registry (son 2 imaj), bütçe alarmı. |
-
-## Yerelde çalıştırma
-
-```bash
-pip install -r requirements.txt lightgbm mlflow onnxruntime onnx prometheus-client
-
-python -m ikiz.ingest.download --son 6     # İBB verisi → bronze (~1 dk/ay)
-python -m ikiz.graph.build --dugum 400     # silver + gold + graf
-python -m ikiz.model.baseline              # Naive, profil, LightGBM
-python -m ikiz.model.egit                  # STGNN (CPU'da ~1,5 dk/epoch)
-python -m ikiz.model.disa_aktar            # ONNX
-pytest
-
-uvicorn ikiz.api.app:app                   # http://localhost:8000
-```
-
-**Ücretsiz LLM ajanı:** [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) CPU sürümü
-ve [Qwen3-4B-Instruct GGUF](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF)
-modeli gerekiyor. Ayrıntılar [`scripts/yerel_llm.ps1`](scripts/yerel_llm.ps1) içinde. İndirdikten
-sonra `powershell -File scripts/yerel_llm.ps1` ile başlatılır.
-Başka bir OpenAI uyumlu sunucu kullanmak için `IKIZ_YEREL_URL` ayarlanır.
-
-## Sunucusuz yayın (GitHub Pages, ücretsiz, kart gerekmez)
-
-```bash
-python -m ikiz.statik      # → site/ (4,2 MB: ONNX model + test dönemi verisi + arayüz)
-git push                   # .github/workflows/pages.yml siteyi yayınlar
-```
-
-`site/`, aynı `web/index.html`'i statik modda çalıştırıyor. [`web/statik.js`](web/statik.js),
-`ikiz/model/veri.py` ve `senaryo.py`'deki hesapların JavaScript karşılığı. Asistan ve canlı indeks
-yalnızca yerel kurulumda çalışıyor: ücretsiz bir bulut LLM'i yok ve İBB API'si tarayıcıdan gelen
-isteklere (CORS) kapalı.
-
-## Buluta kurulum (Google Cloud, ücretsiz kota)
-
-Yerelde Docker gerekmiyor: imajı Cloud Build oluşturuyor.
-
-**Gerekenler:**
-- [gcloud CLI](https://cloud.google.com/sdk/docs/install) ve [Terraform](https://developer.hashicorp.com/terraform/install)
-- Kurulu ve doğrulanmış gcloud: `gcloud auth login` ve `gcloud auth application-default login`
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\buluta_kur.ps1 -Proje <gcp-proje-id>
-```
-
-**Maliyet:**
-- Cloud Run istek yokken 0 kopyaya iner, aylık ücretsiz kota içinde kalır.
-- İmaj PyTorch içermiyor (model ONNX ile çalışıyor), bu yüzden Artifact Registry'nin 0,5 GB'lık ücretsiz kotasına sığıyor.
-- İstenirse 1 $'lık bütçe alarmı kurulabilir (`faturalama_hesabi` değişkeni).
-
-**Bulutta ajan:** Yerel LLM bulutta çalışmaz, bu yüzden `/sor` uç noktası orada açıklayıcı bir
-mesaj döndürür. Diğer tüm özellikler çalışır.
 
 ---
 Veri: [İBB Açık Veri Portalı](https://data.ibb.gov.tr), Saatlik Trafik Yoğunluk Veri Seti.
