@@ -38,13 +38,13 @@ Değerlendirmenin dayanakları:
 |---|---|---|---|
 | Naive (son değer) | 4,65 | 6,89 | 8,68 |
 | Tarihsel profil (hafta-saat medyanı) | 3,87 | 3,87 | 3,87 |
-| LightGBM (gecikmeler + komşu özellikleri) | 3,01 | 3,45 | 3,61 |
-| **STGNN (bu proje)** | 3,08 | 3,45 | 3,59 |
+| LightGBM (gecikmeler + komşu özellikleri) | **3,01** | 3,45 | 3,61 |
+| **STGNN (bu proje)** | 3,05 | **3,41** | **3,57** |
 
 *MAE = ortalama mutlak hata, km/s.*
 
-**Sonuç: STGNN ile LightGBM başa baş.** LightGBM +1 saatte %2,3 daha iyi, +2 saatte iki model
-eşit, +3 saatte STGNN %0,6 daha iyi. Başa baş çıkmasının sebepleri:
+**Sonuç: STGNN ile LightGBM başa baş.** LightGBM +1 saatte %1,3 daha iyi; STGNN +2 saatte %1,0,
++3 saatte %1,1 daha iyi. Başa baş çıkmasının sebepleri:
 
 - **Veri saatlik.** GNN'lerin öne çıktığı veri setleri (METR-LA, PEMS-BAY) 5 dakikalık. Saatlik
   veride yayılan dalgalar büyük ölçüde ortalamaya karışıyor.
