@@ -1,0 +1,10 @@
+[project]
+name = "istanbul-dijital-ikiz"
+version = "0.1.0"
+description = "İstanbul trafiğinin dijital ikizi: Graph Neural Network tahmini, senaryo motoru, LLM ajanı"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
