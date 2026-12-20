@@ -10,6 +10,10 @@
 Hepsi 3D bir harita üzerinde gösteriliyor. Proje, ücretsiz kotalara sığacak şekilde
 Google Cloud Run'a kurulmak üzere hazırlandı.
 
+**▶ Canlı demo (sunucusuz):** https://KULLANICI.github.io/istanbul-dijital-ikiz/
+Graph Neural Network **tarayıcınızda** çalışıyor (onnxruntime-web). Sayfa açılırken tarayıcıdaki
+sonucun Python ile aynı olduğunu kendisi doğruluyor (en büyük fark ~5·10⁻⁵ km/s).
+
 ![arayüz](docs/arayuz.png)
 
 ## Mimari
@@ -122,6 +126,18 @@ sonra `powershell -File scripts/yerel_llm.ps1` ile başlatılır.
 Claude kullanmak için `IKIZ_LLM=claude` ayarlanır ve `ant auth login` ya da `ANTHROPIC_API_KEY`
 ile kimlik bilgisi verilir.
 
+## Sunucusuz yayın (GitHub Pages, ücretsiz, kart gerekmez)
+
+```bash
+python -m ikiz.statik      # → site/ (4,2 MB: ONNX model + test dönemi verisi + arayüz)
+git push                   # .github/workflows/pages.yml siteyi yayınlar
+```
+
+`site/`, aynı `web/index.html`'i statik modda çalıştırıyor. [`web/statik.js`](web/statik.js),
+`ikiz/model/veri.py` ve `senaryo.py`'deki hesapların JavaScript karşılığı. Asistan ve canlı indeks
+yalnızca yerel kurulumda çalışıyor: ücretsiz bir bulut LLM'i yok ve İBB API'si tarayıcıdan gelen
+isteklere (CORS) kapalı.
+
 ## Buluta kurulum (Google Cloud, ücretsiz kota)
 
 Yerelde Docker gerekmiyor: imajı Cloud Build oluşturuyor.
@@ -150,4 +166,8 @@ mesaj döndürür. Diğer tüm özellikler çalışır.
 - [x] **Gün 4:** 3D harita arayüzü
 - [x] **Gün 5:** ONNX, Dockerfile, Terraform, Cloud Build betiği, GitHub Actions *(bulut hesabı bekleniyor)*
 - [x] **Gün 6:** Prometheus metrikleri, entegrasyon testleri, bulgu analizi
-- [ ] Demo videosu, buluta canlı kurulum
+- [x] Sunucusuz demo: model tarayıcıda (onnxruntime-web), GitHub Pages
+- [ ] Demo videosu, Cloud Run kurulumu (kart gerektiriyor)
+
+---
+Veri: [İBB Açık Veri Portalı](https://data.ibb.gov.tr), Saatlik Trafik Yoğunluk Veri Seti.

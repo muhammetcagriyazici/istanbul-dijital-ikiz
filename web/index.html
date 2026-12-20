@@ -78,6 +78,7 @@
 <section id="sol" class="panel" aria-label="Kontroller">
   <h1>İstanbul Trafik Dijital İkizi</h1>
   <p class="alt-baslik">400 hücre · Graph Neural Network · İBB açık verisi</p>
+  <p class="durum gizli" id="statikRozet" style="margin:6px 0 0"></p>
 
   <h2>Görünüm</h2>
   <div class="segment" role="group" aria-label="Görünüm modu">
@@ -168,6 +169,7 @@ function saatYaz(iso) {
   return `${GUN[d.getDay()]} ${d.toLocaleDateString("tr-TR")} ${String(d.getHours()).padStart(2, "0")}:00`;
 }
 async function al(yol, secenek) {
+  if (window.IKIZ_STATIK) return IkizStatik.istek(yol, secenek);   // sunucusuz: model tarayıcıda
   const r = await fetch(API + yol, secenek);
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
   return r.json();
@@ -376,6 +378,29 @@ $("sorBtn").addEventListener("click", async () => {
   $("sorBtn").disabled = false;
 });
 
+/* ---------- sunucusuz mod (GitHub Pages) ---------- */
+async function statikModu() {
+  const repo = "https://github.com/" + (location.hostname.split(".")[0] || "") + "/istanbul-dijital-ikiz";
+  $("sag").innerHTML = `
+    <h2 style="margin-top:0">Bu sayfa sunucusuz çalışıyor</h2>
+    <p class="durum">Graph Neural Network (ONNX, 0,9 MB) <b>tarayıcınızda</b> çalışıyor; tahminler ve
+      senaryolar bilgisayarınızda hesaplanıyor. Sunucu yok, maliyet yok.</p>
+    <p class="durum">Trafik asistanı (LLM ajanı) ve İBB canlı indeksi yalnızca yerel kurulumda çalışır.</p>
+    <p class="durum"><a href="${repo}" style="color:var(--series-1)">Kaynak kod ve kurulum → GitHub</a></p>
+    <p class="durum" style="margin-top:12px">Veri: İBB Açık Veri Portalı · Saatlik Trafik Yoğunluk Veri Seti
+      (26.12.2024 – 31.01.2025 test dönemi)</p>`;
+  const rozet = $("statikRozet");
+  rozet.classList.remove("gizli");
+  rozet.innerHTML = '<span class="spin"></span> model tarayıcıda doğrulanıyor…';
+  try {
+    const d = await IkizStatik.dogrula();
+    window.IKIZ_DOGRULAMA = d;
+    rozet.innerHTML = d.tamam
+      ? `✓ Model tarayıcıda çalışıyor · Python ile en büyük fark ${d.en_buyuk_fark.toExponential(1)} km/s`
+      : `<span class="uyari">⚠ Tarayıcı sonucu Python'dan farklı (${d.en_buyuk_fark.toFixed(3)} km/s)</span>`;
+  } catch (e) { rozet.innerHTML = `<span class="uyari">Doğrulama hatası: ${e.message}</span>`; }
+}
+
 /* ---------- başlat ---------- */
 (async function () {
   const [dugumler, aralik] = await Promise.all([al("/dugumler"), al("/zaman-araligi")]);
@@ -392,6 +417,7 @@ $("sorBtn").addEventListener("click", async () => {
   if (durum.i < 0) durum.i = Math.max(0, durum.saatler.findIndex((s) => [1,2,3,4].includes(new Date(s).getDay()) && s.endsWith("T08:00") && !tatil(s)));
   $("zaman").value = durum.i;
   await saatYukle();
+  if (window.IKIZ_STATIK) return statikModu();
   canliYukle(); setInterval(canliYukle, 5 * 60e3);
 })().catch((e) => { $("zamanEtiket").textContent = "API'ye ulaşılamadı: " + e.message; });
 </script>
