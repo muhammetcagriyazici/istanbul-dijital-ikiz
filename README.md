@@ -56,9 +56,6 @@ Değerlendirmenin dayanakları:
   mı yok mu" değil, "aynı bilgiyi iki farklı yöntemle kullanmak".
 - **Yalnızca 6 aylık veri kullanıldı.**
 
-Sıradaki adım iki modelin tahminlerinin ortalamasını almak (ensemble) ve daha uzun bir dönemle
-eğitmek.
-
 | Sistem ölçümü | Değer |
 |---|---|
 | Model boyutu (ONNX) | 0,91 MB · PyTorch ile en büyük fark 7,7·10⁻⁶ km/s |
@@ -82,9 +79,6 @@ Modelle yapılan senaryoda ise kapatılan 5 hücre ~25 km/s yavaşlarken komşul
    tepki veriyor.
 
 Senaryo sonuçları arayüzde bu uyarıyla gösteriliyor.
-
-**Geliştirme yolu:** Olay ve kaza verisiyle ya da sentetik kapanmalarla eğitim yapmak, SUMO gibi
-mikro simülasyonlarla hibrit bir model kurmak.
 
 ## Bileşenler
 
@@ -156,17 +150,6 @@ powershell -ExecutionPolicy Bypass -File scripts\buluta_kur.ps1 -Proje <gcp-proj
 
 **Bulutta ajan:** Yerel LLM bulutta çalışmaz, bu yüzden `/sor` uç noktası orada açıklayıcı bir
 mesaj döndürür. Diğer tüm özellikler çalışır.
-
-## Yol haritası
-
-- [x] **Gün 1:** Veri hattı, lakehouse katmanları, graf, canlı toplayıcı
-- [x] **Gün 2:** Baseline modeller ve STGNN, MLflow
-- [x] **Gün 3:** FastAPI, senaryo motoru, LLM ajanı (yerel açık model)
-- [x] **Gün 4:** 3D harita arayüzü
-- [x] **Gün 5:** ONNX, Dockerfile, Terraform, Cloud Build betiği, GitHub Actions *(bulut hesabı bekleniyor)*
-- [x] **Gün 6:** Prometheus metrikleri, entegrasyon testleri, bulgu analizi
-- [x] Sunucusuz demo: model tarayıcıda (onnxruntime-web), GitHub Pages
-- [ ] Demo videosu, Cloud Run kurulumu (kart gerektiriyor)
 
 ---
 Veri: [İBB Açık Veri Portalı](https://data.ibb.gov.tr), Saatlik Trafik Yoğunluk Veri Seti.
