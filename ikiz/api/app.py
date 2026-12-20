@@ -73,7 +73,7 @@ WEB = config.KOK / "web"
 
 @app.get("/", include_in_schema=False)
 def arayuz():
-    return FileResponse(WEB / "index.html")
+    return FileResponse(WEB / "sunucu.html")
 
 
 @app.get("/saglik")

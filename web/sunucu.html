@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>İstanbul Trafik Dijital İkizi</title>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/deck.gl@9.1.4/dist.min.js"></script>
+<style>
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --surface-2: #232323; --line: #2e2e2e;
+    --ink: #efefef; --ink-2: #9c9c9c;
+    --series-1: #338ced;                 /* mavi: tipikten hızlı / tek seri */
+    --div-neg: #eb6263; --div-mid: #383838; --div-pos: #338ced;
+    --critical: #dc3c3d; --good: #0aac23; --warning: #fbb315;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--page); color: var(--ink);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #harita { position: absolute; inset: 0; }
+  .panel { position: absolute; background: color-mix(in srgb, var(--surface) 94%, transparent);
+    border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; backdrop-filter: blur(6px); z-index: 5; }
+  #sol { top: 16px; left: 16px; width: 340px; max-height: calc(100% - 32px); overflow: auto; }
+  #sag { top: 16px; right: 16px; width: 360px; max-height: calc(100% - 32px); overflow: auto; }
+  #alt { left: 372px; right: 392px; bottom: 16px; }
+  h1 { font-size: 17px; margin: 0 0 2px; }
+  h2 { font-size: 12px; margin: 16px 0 8px; color: var(--ink-2); text-transform: uppercase; letter-spacing: .06em; }
+  .alt-baslik { color: var(--ink-2); font-size: 12px; margin: 0; }
+  .kpi { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kutu { background: var(--surface-2); border-radius: 8px; padding: 8px 10px; }
+  .kutu .d { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .kutu .e { font-size: 11px; color: var(--ink-2); }
+  .segment { display: flex; gap: 4px; background: var(--surface-2); border-radius: 8px; padding: 3px; }
+  .segment button { flex: 1; border: 0; background: transparent; color: var(--ink-2); padding: 6px 4px;
+    border-radius: 6px; cursor: pointer; font: inherit; font-size: 12px; }
+  .segment button[aria-pressed="true"] { background: var(--div-mid); color: var(--ink); }
+  button.dugme { border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
+    border-radius: 8px; padding: 6px 12px; cursor: pointer; font: inherit; }
+  button.dugme:hover { border-color: var(--ink-2); }
+  .lejant-bar { height: 10px; border-radius: 4px;
+    background: linear-gradient(90deg, var(--div-neg), var(--div-mid), var(--div-pos)); }
+  .lejant-yazi { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-2); margin-top: 4px; }
+  .lejant-satir { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); margin-top: 6px; }
+  .nokta { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .zaman-satir { display: flex; align-items: center; gap: 12px; }
+  .zaman-satir input[type=range] { flex: 1; accent-color: var(--series-1); }
+  #zamanEtiket { min-width: 190px; font-variant-numeric: tabular-nums; font-weight: 600; }
+  #ipucu { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 10px; font-size: 12px; display: none; z-index: 10; min-width: 170px; }
+  #ipucu b { font-variant-numeric: tabular-nums; }
+  .satir { display: flex; justify-content: space-between; gap: 12px; }
+  .satir span:first-child { color: var(--ink-2); }
+  #spark { width: 100%; height: 64px; display: block; }
+  textarea { width: 100%; min-height: 64px; resize: vertical; background: var(--surface-2); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; }
+  #cevap { white-space: pre-wrap; font-size: 13px; margin-top: 10px; }
+  .arac { display: inline-block; font-size: 11px; color: var(--ink-2); background: var(--surface-2);
+    border-radius: 6px; padding: 2px 6px; margin: 2px 4px 2px 0; font-family: ui-monospace, monospace; }
+  .durum { font-size: 12px; color: var(--ink-2); }
+  .uyari { color: var(--warning); }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+  td, th { padding: 4px 4px; border-bottom: 1px solid var(--line); text-align: right; }
+  td:first-child, th:first-child { text-align: left; }
+  th { color: var(--ink-2); font-weight: 500; }
+  .gizli { display: none; }
+  .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--ink-2);
+    border-top-color: transparent; border-radius: 50%; animation: d .8s linear infinite; vertical-align: -2px; }
+  @keyframes d { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div id="harita"></div>
+<div id="ipucu" role="tooltip"></div>
+
+<!-- SOL: durum ve kontroller -->
+<section id="sol" class="panel" aria-label="Kontroller">
+  <h1>İstanbul Trafik Dijital İkizi</h1>
+  <p class="alt-baslik">400 hücre · Graph Neural Network · İBB açık verisi</p>
+  <p class="durum gizli" id="statikRozet" style="margin:6px 0 0"></p>
+
+  <h2>Görünüm</h2>
+  <div class="segment" role="group" aria-label="Görünüm modu">
+    <button data-mod="0" aria-pressed="true">Şimdi</button>
+    <button data-mod="1">+1 saat</button>
+    <button data-mod="2">+2 saat</button>
+    <button data-mod="3">+3 saat</button>
+  </div>
+  <p class="durum" id="modAciklama" style="margin:6px 0 0">Gerçek ölçüm (bir önceki saat)</p>
+
+  <h2>Bu saatte</h2>
+  <div class="kpi">
+    <div class="kutu"><div class="d" id="kOrt">–</div><div class="e">ortalama hız, km/s</div></div>
+    <div class="kutu"><div class="d" id="kTip">–</div><div class="e">tipik (aynı gün-saat)</div></div>
+    <div class="kutu"><div class="d" id="kSik">–</div><div class="e">tipikten ≥10 km/s yavaş hücre</div></div>
+    <div class="kutu"><div class="d" id="kMae">–</div><div class="e" id="kMaeE">tahmin hatası (MAE)</div></div>
+  </div>
+
+  <h2>Renk: tipik hızdan sapma</h2>
+  <div class="lejant-bar" aria-hidden="true"></div>
+  <div class="lejant-yazi"><span>−20 km/s yavaş</span><span>tipik</span><span>+20 km/s hızlı</span></div>
+  <div class="lejant-satir">Sütun yüksekliği = tipikten ne kadar yavaş</div>
+  <div id="senaryoLejant" class="gizli">
+    <div class="lejant-satir"><span class="nokta" style="background:#efefef"></span>Kapatılan hücre</div>
+    <div class="lejant-satir"><span class="nokta" style="background:var(--div-neg)"></span>Senaryo yüzünden yavaşlayan hücre (yay = etki)</div>
+  </div>
+
+  <h2>Senaryo: “Burası kapanırsa?”</h2>
+  <p class="durum" style="margin:0 0 8px">Haritada bir noktaya tıkla. En yakın hücreler kapatılır ve GNN etkinin nasıl yayıldığını tahmin eder.</p>
+  <div class="satir" style="align-items:center">
+    <label for="kapaliSayi">Kapatılacak hücre</label>
+    <span><input id="kapaliSayi" type="range" min="1" max="15" value="4" style="width:120px;accent-color:var(--series-1)">
+      <b id="kapaliSayiE">4</b></span>
+  </div>
+  <div id="senaryoSonuc" class="durum" style="margin-top:8px"></div>
+  <button class="dugme gizli" id="senaryoTemizle" style="margin-top:8px">Senaryoyu temizle</button>
+
+  <h2>Tablo görünümü</h2>
+  <button class="dugme" id="tabloAc" aria-expanded="false">En yavaş 10 hücreyi göster</button>
+  <table id="tablo" class="gizli" aria-label="En yavaş hücreler">
+    <thead><tr><th>Hücre</th><th>Hız</th><th>Tipik</th><th>Sapma</th></tr></thead><tbody></tbody>
+  </table>
+</section>
+
+<!-- SAĞ: canlı + asistan -->
+<section id="sag" class="panel" aria-label="Canlı veri ve asistan">
+  <h2 style="margin-top:0">Canlı · şehir geneli trafik indeksi</h2>
+  <div class="satir"><span id="canliZaman" class="durum">yükleniyor…</span><b id="canliDeger" style="font-size:22px">–</b></div>
+  <svg id="spark" role="img" aria-label="Son 24 saatin trafik indeksi"></svg>
+  <p class="durum" style="margin:4px 0 0">İBB, 5 dakikada bir · 0–100 (yüksek = yoğun)</p>
+
+  <h2>Trafik asistanı</h2>
+  <textarea id="soru" placeholder="Örn: Pazartesi sabah Levent'ten çıkmak için en iyi saat ne?"></textarea>
+  <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+    <button class="dugme" id="sorBtn">Sor</button>
+    <span class="durum" id="sorDurum"></span>
+  </div>
+  <div id="araclar"></div>
+  <div id="cevap"></div>
+</section>
+
+<!-- ALT: zaman makinesi -->
+<section id="alt" class="panel" aria-label="Zaman">
+  <div class="zaman-satir">
+    <button class="dugme" id="oynat" aria-label="Oynat">▶</button>
+    <span id="zamanEtiket">–</span>
+    <input type="range" id="zaman" min="0" max="0" step="1" aria-label="Saat seç">
+  </div>
+</section>
+
+<script>
+const API = location.origin.startsWith("http") ? "" : "http://localhost:8000";
+const GUN = ["Pazar","Pazartesi","Salı","Çarşamba","Perşembe","Cuma","Cumartesi"];
+const NEG = [235, 98, 99], MID = [56, 56, 56], POS = [51, 140, 237], KAPALI = [239, 239, 239];
+
+const durum = { dugumler: [], kenarlar: [], saatler: [], i: 0, mod: 0, veri: null, senaryo: null, oynuyor: null };
+
+/* ---------- yardımcılar ---------- */
+const $ = (id) => document.getElementById(id);
+const karistir = (a, b, t) => a.map((x, k) => Math.round(x + (b[k] - x) * t));
+function sapmaRengi(d) {                       // diverging: kırmızı ← gri → mavi, ±20 km/s'de doygun
+  const t = Math.max(-1, Math.min(1, d / 20));
+  return t < 0 ? karistir(MID, NEG, -t) : karistir(MID, POS, t);
+}
+const fmt = (x, n = 1) => (x == null || isNaN(x)) ? "–" : x.toLocaleString("tr-TR", { maximumFractionDigits: n, minimumFractionDigits: n });
+function saatYaz(iso) {
+  const d = new Date(iso);
+  return `${GUN[d.getDay()]} ${d.toLocaleDateString("tr-TR")} ${String(d.getHours()).padStart(2, "0")}:00`;
+}
+async function al(yol, secenek) {
+  if (window.IKIZ_STATIK) return IkizStatik.istek(yol, secenek);   // sunucusuz: model tarayıcıda
+  const r = await fetch(API + yol, secenek);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+}
+
+/* ---------- harita ---------- */
+const harita = new maplibregl.Map({
+  container: "harita",
+  style: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+  center: [29.0, 41.03], zoom: 10.2, pitch: 50, bearing: -15, antialias: true,
+});
+harita.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
+const katman = new deck.MapboxOverlay({ interleaved: false, layers: [] });
+harita.addControl(katman);
+
+function suankiDegerler() {
+  const v = durum.veri; if (!v) return null;
+  const hiz = durum.mod === 0 ? v.gercek_simdi : v.tahmin[durum.mod - 1];
+  return { hiz, tipik: v.tipik_simdi };
+}
+
+function ciz() {
+  const s = suankiDegerler(); if (!s) return;
+  const sen = durum.senaryo;
+  const kapali = new Set(sen ? sen.kapali : []);
+  const etk = new Set(sen ? sen.etkilenen : []);
+  const veri = durum.dugumler.map((d, i) => {
+    const hiz = sen ? sen.senaryo[Math.max(0, durum.mod - 1)][i] : s.hiz[i];
+    const fark = sen ? sen.fark[Math.max(0, durum.mod - 1)][i] : null;
+    return { ...d, i, hiz, tipik: s.tipik[i], sapma: hiz - s.tipik[i], fark };
+  });
+
+  const katmanlar = [
+    new deck.ColumnLayer({
+      id: "hucreler", data: veri, diskResolution: 6, radius: 380, extruded: true, pickable: true,
+      elevationScale: 1, getPosition: (d) => [d.lon, d.lat],
+      getElevation: (d) => kapali.has(d.i) ? 1800 : Math.max(0, -d.sapma) * 60 + 30,
+      getFillColor: (d) => {
+        if (kapali.has(d.i)) return [...KAPALI, 255];
+        if (sen) return etk.has(d.i) ? [...sapmaRengi(d.fark * 10), 255] : [...MID, 170];
+        return [...sapmaRengi(d.sapma), 235];
+      },
+      material: { ambient: 0.6, diffuse: 0.5, shininess: 16 },
+      updateTriggers: { getElevation: [durum.i, durum.mod, sen], getFillColor: [durum.i, durum.mod, sen] },
+      transitions: { getElevation: 400 },
+      onHover: ipucu,
+    }),
+  ];
+  if (sen && sen.etkilenen.length) {
+    const k = sen.kapali.map((i) => durum.dugumler[i]);
+    const merkez = [k.reduce((a, d) => a + d.lon, 0) / k.length, k.reduce((a, d) => a + d.lat, 0) / k.length];
+    katmanlar.push(new deck.ArcLayer({
+      id: "etki", data: sen.etkilenen.map((i) => ({ hedef: durum.dugumler[i], fark: Math.min(...sen.fark.map((q) => q[i])) })),
+      getSourcePosition: () => merkez, getTargetPosition: (d) => [d.hedef.lon, d.hedef.lat],
+      getSourceColor: [...KAPALI, 200], getTargetColor: (d) => [...sapmaRengi(d.fark * 10), 230],
+      getWidth: (d) => 1 + Math.min(5, -d.fark * 3), getHeight: 0.5,
+    }));
+  }
+  katman.setProps({ layers: katmanlar });
+  kpiGuncelle(s);
+  tabloGuncelle(veri);
+}
+
+function ipucu({ object, x, y }) {
+  const el = $("ipucu");
+  if (!object) { el.style.display = "none"; return; }
+  const v = durum.veri, i = object.i;
+  let html = `<div style="margin-bottom:4px"><b>${object.geohash}</b></div>
+    <div class="satir"><span>Şimdiki hız</span><b>${fmt(v.gercek_simdi[i])} km/s</b></div>
+    <div class="satir"><span>Tipik</span><b>${fmt(v.tipik_simdi[i])} km/s</b></div>`;
+  for (let q = 0; q < 3; q++) {
+    const g = v.olculdu[q][i] ? ` <span style="color:var(--ink-2)">(gerçek ${fmt(v.gerceklesen[q][i])})</span>` : "";
+    html += `<div class="satir"><span>+${q + 1} saat tahmin</span><b>${fmt(v.tahmin[q][i])}${g}</b></div>`;
+  }
+  if (durum.senaryo) {
+    const f = Math.min(...durum.senaryo.fark.map((q) => q[i]));
+    html += `<div class="satir" style="margin-top:4px"><span>Senaryo etkisi</span><b>${durum.senaryo.kapali.includes(i) ? "kapalı" : fmt(f) + " km/s"}</b></div>`;
+  }
+  el.innerHTML = html;
+  el.style.display = "block";
+  el.style.left = Math.min(x + 14, innerWidth - 220) + "px";
+  el.style.top = (y + 14) + "px";
+}
+
+function kpiGuncelle(s) {
+  const v = durum.veri, ort = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  $("kOrt").textContent = fmt(ort(s.hiz));
+  $("kTip").textContent = fmt(ort(s.tipik));
+  $("kSik").textContent = s.hiz.filter((h, i) => h - s.tipik[i] <= -10).length;
+  if (durum.mod === 0) { $("kMae").textContent = "–"; $("kMaeE").textContent = "tahmin hatası (bir ufuk seç)"; return; }
+  const q = durum.mod - 1; let t = 0, n = 0;
+  v.tahmin[q].forEach((p, i) => { if (v.olculdu[q][i]) { t += Math.abs(p - v.gerceklesen[q][i]); n++; } });
+  $("kMae").textContent = n ? fmt(t / n, 2) : "–";
+  $("kMaeE").textContent = `+${durum.mod} saat tahmin hatası, km/s (${n} ölçüm)`;
+}
+
+function tabloGuncelle(veri) {
+  if ($("tablo").classList.contains("gizli")) return;
+  const satirlar = [...veri].sort((a, b) => a.sapma - b.sapma).slice(0, 10);
+  $("tablo").querySelector("tbody").innerHTML = satirlar.map((d) =>
+    `<tr><td>${d.geohash}</td><td>${fmt(d.hiz)}</td><td>${fmt(d.tipik)}</td><td>${fmt(d.sapma)}</td></tr>`).join("");
+}
+
+/* ---------- zaman ---------- */
+async function saatYukle() {
+  const ts = durum.saatler[durum.i];
+  $("zamanEtiket").textContent = saatYaz(ts);
+  try {
+    durum.veri = await al(`/durum?ts=${encodeURIComponent(ts)}`);
+    if (durum.senaryo) await senaryoCalistir(durum.senaryo.nokta);
+    ciz();
+  } catch (e) { $("zamanEtiket").textContent = "Hata: " + e.message; }
+}
+$("zaman").addEventListener("input", (e) => { durum.i = +e.target.value; saatYukle(); });
+$("oynat").addEventListener("click", () => {
+  if (durum.oynuyor) { clearInterval(durum.oynuyor); durum.oynuyor = null; $("oynat").textContent = "▶"; return; }
+  $("oynat").textContent = "❚❚";
+  durum.oynuyor = setInterval(() => {
+    durum.i = (durum.i + 1) % durum.saatler.length; $("zaman").value = durum.i; saatYukle();
+  }, 900);
+});
+document.querySelectorAll(".segment button").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll(".segment button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  durum.mod = +b.dataset.mod;
+  $("modAciklama").textContent = durum.mod === 0 ? "Gerçek ölçüm (bir önceki saat)" : `GNN tahmini: ${durum.mod} saat sonrası`;
+  ciz();
+}));
+
+/* ---------- senaryo ---------- */
+async function senaryoCalistir(nokta) {
+  const r = await al("/senaryo", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ts: durum.saatler[durum.i], lat: nokta[1], lon: nokta[0], dugum_sayisi: +$("kapaliSayi").value }) });
+  durum.senaryo = { ...r, nokta };
+  const o = r.ozet;
+  $("senaryoSonuc").innerHTML = `<b>${r.kapali.length}</b> hücre kapatıldı → <b>${o.etkilenen_hucre}</b> hücre ≥0,5 km/s yavaşladı.
+    En büyük yavaşlama <b>${fmt(o.en_buyuk_yavaslama)} km/s</b>.<br><span class="uyari">Model tahminidir, fiziksel simülasyon değildir. Yayılmayı olduğundan zayıf gösterir: gerçek veride büyük bir yavaşlamada komşular 1 saat sonra ~7,7 km/s yavaşlıyor.</span>`;
+  $("senaryoTemizle").classList.remove("gizli");
+  $("senaryoLejant").classList.remove("gizli");
+}
+harita.on("click", async (e) => {
+  try { $("senaryoSonuc").innerHTML = '<span class="spin"></span> hesaplanıyor…';
+    await senaryoCalistir([e.lngLat.lng, e.lngLat.lat]); ciz(); }
+  catch (err) { $("senaryoSonuc").textContent = "Hata: " + err.message; }
+});
+$("kapaliSayi").addEventListener("input", (e) => $("kapaliSayiE").textContent = e.target.value);
+$("senaryoTemizle").addEventListener("click", () => {
+  durum.senaryo = null; $("senaryoSonuc").textContent = "";
+  $("senaryoTemizle").classList.add("gizli"); $("senaryoLejant").classList.add("gizli"); ciz();
+});
+$("tabloAc").addEventListener("click", () => {
+  const t = $("tablo"), acik = t.classList.toggle("gizli") === false;
+  $("tabloAc").setAttribute("aria-expanded", acik);
+  $("tabloAc").textContent = acik ? "Tabloyu gizle" : "En yavaş 10 hücreyi göster";
+  ciz();
+});
+
+/* ---------- canlı indeks: sparkline + hover ---------- */
+async function canliYukle() {
+  try {
+    const r = await al("/canli?saat=24");
+    if (!r.son) return;
+    $("canliDeger").textContent = r.son.indeks;
+    $("canliZaman").textContent = "Son: " + new Date(r.son.ts).toLocaleString("tr-TR");
+    spark(r.seri);
+  } catch (e) { $("canliZaman").textContent = "Canlı veri yok: " + e.message; }
+}
+function spark(seri) {
+  const svg = $("spark"), W = svg.clientWidth || 320, H = 64, p = 4;
+  const ys = seri.map((d) => d.indeks), lo = 0, hi = Math.max(100, ...ys);
+  const X = (i) => p + (i / Math.max(1, seri.length - 1)) * (W - 2 * p);
+  const Y = (v) => H - p - ((v - lo) / (hi - lo)) * (H - 2 * p);
+  const yol = seri.map((d, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(d.indeks).toFixed(1)}`).join("");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = `<line x1="${p}" x2="${W - p}" y1="${Y(50)}" y2="${Y(50)}" stroke="#2e2e2e" stroke-dasharray="3 3"/>
+    <path d="${yol}" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round"/>
+    <line id="sx" y1="${p}" y2="${H - p}" stroke="#9c9c9c" stroke-width="1" visibility="hidden"/>
+    <circle id="sn" r="4" fill="var(--series-1)" stroke="#191919" stroke-width="2" visibility="hidden"/>
+    <rect width="${W}" height="${H}" fill="transparent"/>`;
+  svg.onmousemove = (e) => {
+    const b = svg.getBoundingClientRect(), i = Math.round(((e.clientX - b.left) / b.width * W - p) / (W - 2 * p) * (seri.length - 1));
+    const d = seri[Math.max(0, Math.min(seri.length - 1, i))]; if (!d) return;
+    const k = seri.indexOf(d);
+    svg.querySelector("#sx").setAttribute("x1", X(k)); svg.querySelector("#sx").setAttribute("x2", X(k));
+    svg.querySelector("#sx").setAttribute("visibility", "visible");
+    const n = svg.querySelector("#sn"); n.setAttribute("cx", X(k)); n.setAttribute("cy", Y(d.indeks)); n.setAttribute("visibility", "visible");
+    const el = $("ipucu");
+    el.innerHTML = `<div class="satir"><span>${new Date(d.ts).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}</span><b>${d.indeks}</b></div>`;
+    el.style.display = "block"; el.style.left = (e.clientX - 190) + "px"; el.style.top = (e.clientY + 12) + "px";
+  };
+  svg.onmouseleave = () => { $("ipucu").style.display = "none";
+    svg.querySelectorAll("#sx,#sn").forEach((x) => x.setAttribute("visibility", "hidden")); };
+}
+
+/* ---------- asistan ---------- */
+$("sorBtn").addEventListener("click", async () => {
+  const soru = $("soru").value.trim(); if (soru.length < 3) return;
+  $("sorBtn").disabled = true; $("cevap").textContent = ""; $("araclar").innerHTML = "";
+  $("sorDurum").innerHTML = '<span class="spin"></span> düşünüyor… (yerel modelde 30–60 sn sürebilir)';
+  const bas = performance.now();
+  try {
+    const r = await al("/sor", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ soru }) });
+    $("araclar").innerHTML = r.araclar.map((a) => `<span class="arac">🔧 ${a.arac}</span>`).join("");
+    $("cevap").textContent = r.cevap;
+    $("sorDurum").textContent = `${((performance.now() - bas) / 1000).toFixed(0)} sn · beyin: ${r.beyin || "?"}`;
+  } catch (e) { $("sorDurum").innerHTML = `<span class="uyari">${e.message}</span>`; }
+  $("sorBtn").disabled = false;
+});
+
+/* ---------- sunucusuz mod (GitHub Pages) ---------- */
+async function statikModu() {
+  const repo = "https://github.com/" + (location.hostname.split(".")[0] || "") + "/istanbul-dijital-ikiz";
+  $("sag").innerHTML = `
+    <h2 style="margin-top:0">Bu sayfa sunucusuz çalışıyor</h2>
+    <p class="durum">Graph Neural Network (ONNX, 0,9 MB) <b>tarayıcınızda</b> çalışıyor; tahminler ve
+      senaryolar bilgisayarınızda hesaplanıyor. Sunucu yok, maliyet yok.</p>
+    <p class="durum">Trafik asistanı (LLM ajanı) ve İBB canlı indeksi yalnızca yerel kurulumda çalışır.</p>
+    <p class="durum"><a href="${repo}" style="color:var(--series-1)">Kaynak kod ve kurulum → GitHub</a></p>
+    <p class="durum" style="margin-top:12px">Veri: İBB Açık Veri Portalı · Saatlik Trafik Yoğunluk Veri Seti
+      (26.12.2024 – 31.01.2025 test dönemi)</p>`;
+  const rozet = $("statikRozet");
+  rozet.classList.remove("gizli");
+  rozet.innerHTML = '<span class="spin"></span> model tarayıcıda doğrulanıyor…';
+  try {
+    const d = await IkizStatik.dogrula();
+    window.IKIZ_DOGRULAMA = d;
+    rozet.innerHTML = d.tamam
+      ? `✓ Model tarayıcıda çalışıyor · Python ile en büyük fark ${d.en_buyuk_fark.toExponential(1)} km/s`
+      : `<span class="uyari">⚠ Tarayıcı sonucu Python'dan farklı (${d.en_buyuk_fark.toFixed(3)} km/s)</span>`;
+  } catch (e) { rozet.innerHTML = `<span class="uyari">Doğrulama hatası: ${e.message}</span>`; }
+}
+
+/* ---------- başlat ---------- */
+(async function () {
+  const [dugumler, aralik] = await Promise.all([al("/dugumler"), al("/zaman-araligi")]);
+  durum.dugumler = dugumler;
+  const bas = new Date(aralik.test_baslangic), son = new Date(aralik.bitis);
+  for (let t = +bas; t <= +son; t += 3600e3) {
+    const d = new Date(t);
+    durum.saatler.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T${String(d.getHours()).padStart(2, "0")}:00`);
+  }
+  $("zaman").max = durum.saatler.length - 1;
+  // Açılış: tatil olmayan bir hafta içi sabah zirvesi (15 Ocak 2025 Çarşamba 08:00); yoksa ilk hafta içi 08:00
+  const tatil = (s) => s.startsWith("2024-12-31") || s.startsWith("2025-01-01");
+  durum.i = durum.saatler.indexOf("2025-01-15T08:00");
+  if (durum.i < 0) durum.i = Math.max(0, durum.saatler.findIndex((s) => [1,2,3,4].includes(new Date(s).getDay()) && s.endsWith("T08:00") && !tatil(s)));
+  $("zaman").value = durum.i;
+  await saatYukle();
+  if (window.IKIZ_STATIK) return statikModu();
+  canliYukle(); setInterval(canliYukle, 5 * 60e3);
+})().catch((e) => { $("zamanEtiket").textContent = "API'ye ulaşılamadı: " + e.message; });
+</script>
+</body>
+</html>

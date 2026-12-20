@@ -12,6 +12,7 @@ site/
     veri/hiz.bin      (T', N) float32 — test penceresi
     veri/profil.bin   (T', N) float32
     veri/maske.bin    (T', N) uint8
+    veri/performans.json  test hataları: ufka göre (data/sonuclar.json) ve günün saatine göre
 
 Model girdileri tarayıcıda hız + profil + zamandan yeniden üretilir (ozellik_dizisi ile aynı formül);
 meta.json'daki "dogrulama" örneği, JS çıktısının Python ile aynı olduğunu sayfa açılırken kontrol eder.
@@ -28,6 +29,24 @@ from ikiz.model.veri import GIRDI, UFUK, pencere
 SITE = config.KOK / "site"
 DOGRULAMA_TS = "2025-01-15T08:00"
 DOGRULAMA_KAPALI = (41.045, 29.034, 4)   # 15 Temmuz Şehitler Köprüsü, 4 hücre
+
+
+def performans(m: IkizMotoru, test_bas: int) -> dict:
+    """Model sayfası için: modellerin ufka göre MAE'si ve 1 saat sonrası için saatlik MAE."""
+    v = m.v
+    hata = {k: np.zeros((24, 2)) for k in ("stgnn", "profil", "naive")}
+    for t in range(max(test_bas, GIRDI), len(v.zaman) - UFUK):
+        ms = v.maske[t].astype(bool)
+        if not ms.any():
+            continue
+        g, s = v.hiz[t], v.zaman[t].hour
+        for k, p in (("stgnn", m.tahmin(t)[0]), ("profil", v.profil[t]), ("naive", v.hiz[t - 1])):
+            hata[k][s] += (np.abs(p - g)[ms].sum(), ms.sum())
+    sonuc = json.loads((config.VERI / "sonuclar.json").read_text(encoding="utf-8"))
+    return {
+        "saatlik_mae_1sa": {k: [round(a / n, 3) if n else None for a, n in h] for k, h in hata.items()},
+        "ufuk_mae": {ad: [r["metrik"][f"{q}s"]["MAE"] for q in range(1, UFUK + 1)] for ad, r in sonuc.items()},
+    }
 
 
 def main() -> None:
@@ -70,6 +89,9 @@ def main() -> None:
         "kaynak": "İBB Açık Veri Portalı — Saatlik Trafik Yoğunluk Veri Seti",
     }
     (SITE / "veri" / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    (SITE / "veri" / "performans.json").write_text(
+        json.dumps(performans(m, test_bas), ensure_ascii=False), encoding="utf-8")
 
     shutil.copy(MODEL_DIZIN / "stgnn.onnx", SITE / "model.onnx")
     shutil.copy(config.KOK / "web" / "statik.js", SITE / "statik.js")

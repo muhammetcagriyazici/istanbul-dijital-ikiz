@@ -5,9 +5,12 @@
 
 - 1, 2 ve 3 saat sonraki hızı bir **Graph Neural Network** ile tahmin ediyor.
 - **"Bu bölge kapanırsa ne olur?"** senaryolarını çalıştırıyor.
+- İki nokta arasındaki yolculuğun şimdi mi yoksa 1–3 saat sonra mı daha kısa süreceğini hesaplıyor.
+- Modelin beklemediği ani sıkışmaları (kaza, yol çalışması, etkinlik) **olay** olarak işaretliyor.
+- Seçilen bir bölgenin haftalık trafik desenini ve günlük tahminini gösteriyor.
 - Doğal dildeki soruları, ikizin araçlarını kendisi çağıran bir **LLM ajanıyla** cevaplıyor.
 
-Hepsi 3D bir harita üzerinde gösteriliyor.
+Hepsi 3D bir harita ve çok sayfalı bir arayüz üzerinde gösteriliyor.
 
 **▶ Canlı demo (sunucusuz):** https://muhammetcagriyazici.github.io/istanbul-dijital-ikiz/
 Graph Neural Network **tarayıcınızda** çalışıyor (onnxruntime-web). Sayfa açılırken tarayıcıdaki
@@ -94,7 +97,9 @@ Senaryo sonuçları arayüzde bu uyarıyla gösteriliyor.
 | [`ikiz/model/senaryo.py`](ikiz/model/senaryo.py) | İkiz motoru: tahmin ve karşı-olgusal senaryo. ONNX veya PyTorch ile çalışır. |
 | [`ikiz/ajan/asistan.py`](ikiz/ajan/asistan.py) | 7 araçlı LLM ajanı. Ücretsiz yerel açık model (llama.cpp, OpenAI uyumlu uç nokta) ve elle yazılmış araç döngüsü. |
 | [`ikiz/api/app.py`](ikiz/api/app.py) | FastAPI uç noktaları: `/durum`, `/senaryo`, `/sor`, `/canli`, `/metrics` ve arayüz. |
-| [`web/index.html`](web/index.html) | 3D harita: zaman makinesi, tahmin ufukları, tıklayarak senaryo, canlı indeks, asistan. |
+| [`web/index.html`](web/index.html) | Canlı demonun arayüzü: Genel Bakış, Senaryo, Yolculuk, Olaylar, Bölge Analizi ve Model sayfaları. |
+| [`web/statik.js`](web/statik.js) | Tarayıcıdaki ikiz motoru: ONNX tahmini, senaryo, olay tespiti ve bölge analizi. |
+| [`web/sunucu.html`](web/sunucu.html) | API ile çalışan arayüz: 3D harita, canlı indeks ve asistan. |
 | [`infra/`](infra/) | Terraform: Cloud Run (0'a ölçeklenir), Artifact Registry (son 2 imaj), bütçe alarmı. |
 
 ---

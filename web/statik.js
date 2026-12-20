@@ -5,7 +5,7 @@
  * index.html'deki al("/durum?...") çağrıları buraya yönlenir; API sözleşmesi aynıdır.
  */
 window.IkizStatik = (function () {
-  let M, D, hiz, profil, maske, oturum, t0ms;
+  let M, D, hiz, profil, maske, oturum, t0ms, sira = Promise.resolve();
   const SAAT = 3600e3;
 
   async function ikili(yol, Tip) { return new Tip(await (await fetch(yol)).arrayBuffer()); }
@@ -40,7 +40,10 @@ window.IkizStatik = (function () {
   /* senaryo.IkizMotoru._tahmin: profil + model(x) * std → [Q][N] */
   async function calistir(x, t) {
     const { N, girdi: P, ufuk: Q, std } = M;
-    const y = (await oturum.run({ x: new ort.Tensor("float32", x, [1, 5, N, P]) })).y.data;
+    // onnxruntime-web aynı oturumda eşzamanlı çalıştırmaya izin vermez: çağrıları sıraya al
+    const is = sira.then(() => oturum.run({ x: new ort.Tensor("float32", x, [1, 5, N, P]) }));
+    sira = is.catch(() => {});
+    const y = (await is).y.data;
     return Array.from({ length: Q }, (_, q) =>
       Array.from({ length: N }, (_, n) => deger(profil, t + q, n) + y[q * N + n] * std));
   }
@@ -90,6 +93,68 @@ window.IkizStatik = (function () {
     };
   }
 
+  /* Anormallik: model 1 saat önce ne bekliyordu, ne gerçekleşti? (eşikler gerçek veriyle ayarlandı:
+     model hatasının std'si ~4,6 km/s; 15 km/s ≈ 3σ, saatte ortalama ~3 bölge) */
+  const NORMAL_ESIK = 10, gunOnbellek = {}, bekOnbellek = {};
+  /* tt saatinin, bir saat önceki veriyle yapılmış tahmini (önbellekli: olaylar ve bölge analizi paylaşır) */
+  async function bek1(tt) {
+    if (!bekOnbellek[tt]) bekOnbellek[tt] = (await calistir(pencere(tt), tt))[0];
+    return bekOnbellek[tt];
+  }
+  async function olaylarT(t, esik) {
+    const { N } = M, bek = await bek1(t - 1), cikti = [];
+    for (let n = 0; n < N; n++) {
+      if (!deger(maske, t - 1, n)) continue;           // yalnızca gerçek ölçümler
+      const g = deger(hiz, t - 1, n), b = bek[n], p = deger(profil, t - 1, n);
+      if (g - b < -esik && g - p < -NORMAL_ESIK) cikti.push({ n, gercek: g, beklenen: b, normal: p });
+    }
+    return cikti;
+  }
+  async function olaylar(ts, esik = 15) {
+    const t = gecerli(zamanIndeksi(ts));
+    if (t < M.girdi + 1) return { hucreler: [], gun: [] };
+    const hucreler = await olaylarT(t, esik), gun = String(ts).slice(0, 10), anahtar = gun + "|" + esik;
+    if (!gunOnbellek[anahtar]) {
+      const saatler = [];
+      for (let h = 0; h < 24; h++) {
+        const tt = zamanIndeksi(`${gun}T${String(h).padStart(2, "0")}:00`);
+        saatler.push({ saat: h, sayi: (tt >= M.girdi + 1 && tt <= M.T - M.ufuk) ? (await olaylarT(tt, esik)).length : null });
+      }
+      gunOnbellek[anahtar] = saatler;
+    }
+    return { hucreler, gun: gunOnbellek[anahtar] };
+  }
+
+  /* Bölge analizi: seçilen bölgelerin haftalık deseni (gün × saat ort.) ve seçilen günün gerçek / normal / model */
+  async function bolge(dugumler, tarih) {
+    const { T } = M, haf = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => [0, 0]));
+    for (let t = 0; t < T; t++) {
+      const d = new Date(t0ms + t * SAAT), g = (d.getUTCDay() + 6) % 7, h = d.getUTCHours();
+      for (const n of dugumler) { haf[g][h][0] += deger(hiz, t, n); haf[g][h][1]++; }
+    }
+    const ort = (f) => dugumler.reduce((a, n) => a + f(n), 0) / dugumler.length;
+    const gunVeri = [];
+    for (let h = 0; h < 24; h++) {
+      const t = zamanIndeksi(`${tarih}T${String(h).padStart(2, "0")}:00`);
+      if (t < 0 || t >= T) { gunVeri.push({ saat: h, gercek: null, normal: null, tahmin: null }); continue; }
+      const b = t >= M.girdi && t <= M.T - M.ufuk ? await bek1(t) : null;
+      gunVeri.push({ saat: h, gercek: ort((n) => deger(hiz, t, n)), normal: ort((n) => deger(profil, t, n)), tahmin: b ? ort((n) => b[n]) : null });
+    }
+    return { haftalik: haf.map((g) => g.map(([a, c]) => c ? a / c : null)), gun: gunVeri };
+  }
+
+  /* Seçilen günün saat saat şehir ortalaması: gerçek ve normal (profil) */
+  function gun(tarih) {
+    const { N, T } = M;
+    return Array.from({ length: 24 }, (_, h) => {
+      const t = zamanIndeksi(`${tarih}T${String(h).padStart(2, "0")}:00`);
+      if (t < 0 || t >= T) return { saat: h, gercek: null, normal: null };
+      let g = 0, p = 0;
+      for (let n = 0; n < N; n++) { g += deger(hiz, t, n); p += deger(profil, t, n); }
+      return { saat: h, gercek: g / N, normal: p / N };
+    });
+  }
+
   /* Python'da hesaplanmış referansla karşılaştır: tarayıcıdaki model doğru mu? */
   async function dogrula() {
     const r = M.dogrulama, d = await durum(r.ts);
@@ -120,6 +185,9 @@ window.IkizStatik = (function () {
       case "/zaman-araligi": return { baslangic: zamanYazi(M.girdi), bitis: M.bitis, test_baslangic: M.test_baslangic, ufuk_saat: M.ufuk };
       case "/durum": return durum(u.searchParams.get("ts"));
       case "/senaryo": return senaryo(govde);
+      case "/olaylar": return olaylar(u.searchParams.get("ts"), +(u.searchParams.get("esik") || 15));
+      case "/bolge": return bolge(u.searchParams.get("d").split(",").map(Number), u.searchParams.get("tarih"));
+      case "/gun": return gun(u.searchParams.get("tarih"));
       case "/canli": throw new Error("canlı indeks yalnızca yerel sürümde (İBB API'si tarayıcı isteklerine kapalı)");
       case "/sor": throw new Error("Asistan yalnızca yerel kurulumda çalışır (ücretsiz yerel LLM gerekir) — bkz. GitHub README");
       default: throw new Error("bilinmeyen yol: " + u.pathname);
