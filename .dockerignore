@@ -1,0 +1,20 @@
+# Docker imajına yalnızca gerekli dosyalar
+.git/
+.github/
+infra/
+notebooks/
+tests/
+scripts/
+**/__pycache__/
+data/raw/
+data/lake/bronze/
+data/lake/silver/
+data/*.duckdb
+data/*.duckdb.wal
+data/mlflow.db
+data/sonuclar.json
+data/modeller/*.pt
+data/modeller/*.npy
+mlruns/
+.venv/
+.env
