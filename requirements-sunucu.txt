@@ -8,4 +8,3 @@ duckdb>=1.1
 requests>=2.31
 onnxruntime>=1.18
 prometheus-client>=0.20
-anthropic>=2.0

@@ -1,35 +1,66 @@
 """Trafik asistanı: LLM + dijital ikizin araçları (tool use).
 
 LLM soruyu anlar, hangi aracı çağıracağına kendisi karar verir (yer bul → tahmin →
-senaryo ...) ve sonuçları Türkçe bir cevaba dönüştürür. İki "beyin" desteklenir;
-araçlar ikisinde de aynıdır:
+senaryo ...) ve sonuçları Türkçe bir cevaba dönüştürür.
 
-    IKIZ_LLM=yerel   (varsayılan, ücretsiz) — bilgisayarda çalışan açık model (llama.cpp sunucusu,
-                     OpenAI uyumlu uç nokta). Sunucuyu başlat: scripts/yerel_llm.ps1
-    IKIZ_LLM=claude  — Claude API; döngüyü SDK'nın tool runner'ı yürütür.
-                     Kimlik bilgisi: `ant auth login` ya da ANTHROPIC_API_KEY.
+Model bilgisayarda ücretsiz çalışan açık bir LLM'dir (llama.cpp sunucusu, OpenAI uyumlu
+/v1/chat/completions uç noktası). Sunucuyu başlat: scripts/yerel_llm.ps1
+Başka bir OpenAI uyumlu sunucu için IKIZ_YEREL_URL ayarlanabilir.
 
 CLI:
     python -m ikiz.ajan.asistan "Yarın sabah Kadıköy'den çıkmak için en iyi saat?"
 """
+import inspect
 import json
 import os
+import re
 import sys
 from datetime import datetime
 
-import anthropic
 import duckdb
 import numpy as np
 import requests
-from anthropic import beta_tool
 
 from ikiz import config
 from ikiz.model.senaryo import IkizMotoru
 from ikiz.model.veri import GIRDI, UFUK
 
-MODEL = "claude-opus-5-5"
 YEREL_URL = os.environ.get("IKIZ_YEREL_URL", "http://127.0.0.1:8080/v1/chat/completions")
 GUNLER = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
+
+
+_TIPLER = {str: "string", int: "integer", float: "number", bool: "boolean"}
+
+
+class Arac:
+    """Bir Python fonksiyonunu LLM aracına çevirir: ad, açıklama ve JSON şeması docstring ile
+    imzadan üretilir; call() modelin gönderdiği argüman sözlüğüyle fonksiyonu çalıştırır."""
+
+    def __init__(self, fn):
+        self.fn, self.name = fn, fn.__name__
+        doc = inspect.cleandoc(fn.__doc__ or "")
+        govde, _, args = doc.partition("Args:")
+        self.description = " ".join(govde.split())
+        aciklama = dict(re.findall(r"^\s*(\w+):\s*(.+)$", args, re.M))
+        ozellik, zorunlu = {}, []
+        for ad, p in inspect.signature(fn).parameters.items():
+            o = {"type": _TIPLER.get(p.annotation, "string")}
+            if ad in aciklama:
+                o["description"] = aciklama[ad].strip()
+            if p.default is inspect.Parameter.empty:
+                zorunlu.append(ad)
+            else:
+                o["default"] = p.default
+            ozellik[ad] = o
+        self.input_schema = {"type": "object", "properties": ozellik, "required": zorunlu,
+                             "additionalProperties": False}
+
+    def call(self, girdi: dict) -> str:
+        return self.fn(**girdi)
+
+
+def arac(fn) -> Arac:
+    return Arac(fn)
 
 # Yaklaşık koordinatlar — ajanın semt/köprü adlarını haritaya bağlaması için
 YERLER = {
@@ -74,12 +105,12 @@ def araclar(motor: IkizMotoru) -> list:
             raise ValueError(f"{ts} veri aralığı dışında ({v.zaman[GIRDI]} – {v.zaman[len(v.zaman) - UFUK]})")
         return t
 
-    @beta_tool
+    @arac
     def zaman_araligi() -> str:
         """Modelin çalışabildiği tarih aralığını döndürür. Diğer araçlardan önce çağır."""
         return json.dumps({"baslangic": str(v.zaman[GIRDI]), "bitis": str(v.zaman[len(v.zaman) - UFUK])}, ensure_ascii=False)
 
-    @beta_tool
+    @arac
     def yer_bul(ad: str) -> str:
         """Bir İstanbul semtinin, köprüsünün veya kavşağının yaklaşık koordinatını bulur.
 
@@ -92,7 +123,7 @@ def araclar(motor: IkizMotoru) -> list:
                 return json.dumps({"yer": isim, "lat": lat, "lon": lon}, ensure_ascii=False)
         return json.dumps({"hata": f"'{ad}' bilinmiyor", "bilinen_yerler": sorted(YERLER)}, ensure_ascii=False)
 
-    @beta_tool
+    @arac
     def sehir_ozeti(ts: str) -> str:
         """Verilen saatte şehir genelindeki ortalama hız, tipik değer ve en yavaş hücreler.
 
@@ -109,7 +140,7 @@ def araclar(motor: IkizMotoru) -> list:
                                    "hiz": round(float(simdi[i]), 1), "tipik": round(float(tipik[i]), 1)} for i in yavas],
         }, ensure_ascii=False)
 
-    @beta_tool
+    @arac
     def bolge_tahmini(ts: str, lat: float, lon: float) -> str:
         """Bir bölgenin (en yakın 3 hücre) şu anki hızı, tipik hızı ve 1–3 saat sonrası GNN tahmini.
 
@@ -128,7 +159,7 @@ def araclar(motor: IkizMotoru) -> list:
             "tahmin": {f"+{q + 1} saat": round(float(tahmin[q]), 1) for q in range(UFUK)},
         }, ensure_ascii=False)
 
-    @beta_tool
+    @arac
     def gun_profili(gun: str, lat: float, lon: float, baslangic_saat: int = 5, bitis_saat: int = 23) -> str:
         """Bir bölgenin haftanın belirli bir gününde saat saat tipik hızı ve o aralıktaki en iyi/en kötü saat.
         "En iyi çıkış saati" soruları için kullan; en_iyi_saat alanı hesaplanmış cevaptır.
@@ -157,7 +188,7 @@ def araclar(motor: IkizMotoru) -> list:
             "not": "Yüksek hız = az trafik. En iyi saat, ortalama hızın en yüksek olduğu saattir.",
         }, ensure_ascii=False)
 
-    @beta_tool
+    @arac
     def senaryo_calistir(ts: str, lat: float, lon: float, dugum_sayisi: int = 3, sure: int = 2) -> str:
         """Bir bölge kapanırsa (hız ~5 km/s'e düşerse) etkinin çevreye nasıl yayılacağını GNN ile tahmin eder.
 
@@ -181,7 +212,7 @@ def araclar(motor: IkizMotoru) -> list:
                 "yavaslama_km_s": round(float(-s.fark[:, i].min()), 1)} for i in en_kotu],
         }, ensure_ascii=False)
 
-    @beta_tool
+    @arac
     def canli_indeks() -> str:
         """İBB'nin şehir geneli canlı trafik indeksi (0–100, 5 dakikalık). Bugünkü gerçek durum için."""
         db = config.VERI / "canli.duckdb"
@@ -245,37 +276,8 @@ class YerelAsistan:
                 "token": token, "beyin": "yerel"}
 
 
-class ClaudeAsistan:
-    def __init__(self, motor: IkizMotoru):
-        self.client = anthropic.Anthropic()
-        self.araclar = araclar(motor)
-
-    def sor(self, soru: str) -> dict:
-        runner = self.client.beta.messages.tool_runner(
-            model=MODEL,
-            max_tokens=16000,
-            max_iterations=10,
-            system=SISTEM,
-            tools=self.araclar,
-            output_config={"effort": "medium"},
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-            messages=[{"role": "user", "content": soru}],
-        )
-        iz, son = [], None
-        for mesaj in runner:
-            son = mesaj
-            iz += [{"arac": b.name, "girdi": b.input} for b in mesaj.content if b.type == "tool_use"]
-        if son is None or son.stop_reason == "refusal":
-            return {"cevap": "Bu soruyu yanıtlayamıyorum.", "araclar": iz}
-        metin = "".join(b.text for b in son.content if b.type == "text")
-        return {"cevap": metin, "araclar": iz, "beyin": "claude",
-                "token": {"girdi": son.usage.input_tokens, "cikti": son.usage.output_tokens}}
-
-
-def asistan_olustur(motor: IkizMotoru):
-    beyin = os.environ.get("IKIZ_LLM", "yerel").lower()
-    return ClaudeAsistan(motor) if beyin == "claude" else YerelAsistan(motor)
+def asistan_olustur(motor: IkizMotoru) -> YerelAsistan:
+    return YerelAsistan(motor)
 
 
 if __name__ == "__main__":

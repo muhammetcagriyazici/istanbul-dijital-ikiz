@@ -161,7 +161,6 @@ _asistan = None
 def sor(istek: Soru):
     """LLM asistanına doğal dilde soru sor; asistan ikizin araçlarını kendisi çağırır."""
     global _asistan
-    import anthropic
     import requests
     from ikiz.ajan.asistan import asistan_olustur
 
@@ -176,16 +175,6 @@ def sor(istek: Soru):
         raise HTTPException(503, "Yerel LLM sunucusu çalışmıyor: scripts/yerel_llm.ps1 ile başlatın")
     except requests.HTTPError as e:
         raise HTTPException(502, f"Yerel LLM hatası: {e}")
-    except anthropic.AuthenticationError:
-        raise HTTPException(503, "Claude kimlik bilgisi geçersiz: `ant auth login` veya ANTHROPIC_API_KEY")
-    except anthropic.RateLimitError:
-        raise HTTPException(429, "Claude API hız sınırı, biraz sonra tekrar deneyin")
-    except anthropic.APIConnectionError:
-        raise HTTPException(502, "Claude API'ye bağlanılamadı")
-    except anthropic.APIStatusError as e:
-        raise HTTPException(502, f"Claude API hatası: {e.message}")
-    except TypeError as e:  # kimlik bilgisi hiç yoksa SDK istemciyi kuramaz
-        raise HTTPException(503, f"Claude kimlik bilgisi bulunamadı: {e}")
 
 
 @app.get("/canli")

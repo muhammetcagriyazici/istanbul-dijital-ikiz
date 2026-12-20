@@ -99,7 +99,7 @@ mikro simülasyonlarla hibrit bir model kurmak.
 | [`ikiz/model/egit.py`](ikiz/model/egit.py) | Eğitim: maskeli MAE, erken durdurma, MLflow ile deney takibi. |
 | [`ikiz/model/disa_aktar.py`](ikiz/model/disa_aktar.py) | Modeli ONNX'e çevirir ve PyTorch ile aynı sonucu verdiğini doğrular. |
 | [`ikiz/model/senaryo.py`](ikiz/model/senaryo.py) | İkiz motoru: tahmin ve karşı-olgusal senaryo. ONNX veya PyTorch ile çalışır. |
-| [`ikiz/ajan/asistan.py`](ikiz/ajan/asistan.py) | 7 araçlı LLM ajanı. "Beyin" olarak ücretsiz yerel model (llama.cpp) veya Claude kullanılabilir. |
+| [`ikiz/ajan/asistan.py`](ikiz/ajan/asistan.py) | 7 araçlı LLM ajanı. Ücretsiz yerel açık model (llama.cpp, OpenAI uyumlu uç nokta) ve elle yazılmış araç döngüsü. |
 | [`ikiz/api/app.py`](ikiz/api/app.py) | FastAPI uç noktaları: `/durum`, `/senaryo`, `/sor`, `/canli`, `/metrics` ve arayüz. |
 | [`web/index.html`](web/index.html) | 3D harita: zaman makinesi, tahmin ufukları, tıklayarak senaryo, canlı indeks, asistan. |
 | [`infra/`](infra/) | Terraform: Cloud Run (0'a ölçeklenir), Artifact Registry (son 2 imaj), bütçe alarmı. |
@@ -107,7 +107,7 @@ mikro simülasyonlarla hibrit bir model kurmak.
 ## Yerelde çalıştırma
 
 ```bash
-pip install -r requirements.txt lightgbm mlflow onnxruntime onnx prometheus-client anthropic
+pip install -r requirements.txt lightgbm mlflow onnxruntime onnx prometheus-client
 
 python -m ikiz.ingest.download --son 6     # İBB verisi → bronze (~1 dk/ay)
 python -m ikiz.graph.build --dugum 400     # silver + gold + graf
@@ -123,8 +123,7 @@ uvicorn ikiz.api.app:app                   # http://localhost:8000
 ve [Qwen3-4B-Instruct GGUF](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF)
 modeli gerekiyor. Ayrıntılar [`scripts/yerel_llm.ps1`](scripts/yerel_llm.ps1) içinde. İndirdikten
 sonra `powershell -File scripts/yerel_llm.ps1` ile başlatılır.
-Claude kullanmak için `IKIZ_LLM=claude` ayarlanır ve `ant auth login` ya da `ANTHROPIC_API_KEY`
-ile kimlik bilgisi verilir.
+Başka bir OpenAI uyumlu sunucu kullanmak için `IKIZ_YEREL_URL` ayarlanır.
 
 ## Sunucusuz yayın (GitHub Pages, ücretsiz, kart gerekmez)
 
@@ -162,7 +161,7 @@ mesaj döndürür. Diğer tüm özellikler çalışır.
 
 - [x] **Gün 1:** Veri hattı, lakehouse katmanları, graf, canlı toplayıcı
 - [x] **Gün 2:** Baseline modeller ve STGNN, MLflow
-- [x] **Gün 3:** FastAPI, senaryo motoru, LLM ajanı (yerel ve Claude)
+- [x] **Gün 3:** FastAPI, senaryo motoru, LLM ajanı (yerel açık model)
 - [x] **Gün 4:** 3D harita arayüzü
 - [x] **Gün 5:** ONNX, Dockerfile, Terraform, Cloud Build betiği, GitHub Actions *(bulut hesabı bekleniyor)*
 - [x] **Gün 6:** Prometheus metrikleri, entegrasyon testleri, bulgu analizi

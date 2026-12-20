@@ -71,10 +71,6 @@ resource "google_cloud_run_v2_service" "api" {
         cpu_idle          = true # yalnızca istek işlerken CPU ücreti
         startup_cpu_boost = true
       }
-      env {
-        name  = "IKIZ_LLM"
-        value = var.llm
-      }
       startup_probe {
         http_get { path = "/saglik" }
         initial_delay_seconds = 2

@@ -15,12 +15,6 @@ variable "imaj" {
   default     = ""
 }
 
-variable "llm" {
-  description = "Asistan beyni: yerel | claude (bulutta yerel model sunucusu yoktur)"
-  type        = string
-  default     = "yerel"
-}
-
 variable "faturalama_hesabi" {
   description = "Bütçe alarmı için faturalama hesabı kimliği (XXXXXX-XXXXXX-XXXXXX); boşsa alarm kurulmaz"
   type        = string
