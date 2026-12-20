@@ -10,7 +10,7 @@
 Hepsi 3D bir harita üzerinde gösteriliyor. Proje, ücretsiz kotalara sığacak şekilde
 Google Cloud Run'a kurulmak üzere hazırlandı.
 
-**▶ Canlı demo (sunucusuz):** https://KULLANICI.github.io/istanbul-dijital-ikiz/
+**▶ Canlı demo (sunucusuz):** https://muhammetcagriyazici.github.io/istanbul-dijital-ikiz/
 Graph Neural Network **tarayıcınızda** çalışıyor (onnxruntime-web). Sayfa açılırken tarayıcıdaki
 sonucun Python ile aynı olduğunu kendisi doğruluyor (en büyük fark ~5·10⁻⁵ km/s).
 
