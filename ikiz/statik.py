@@ -6,6 +6,7 @@ Kullanım:
 site/
     index.html        web/index.html + statik mod
     statik.js         tarayıcıdaki ikiz motoru (onnxruntime-web)
+    app.js, stil.css  arayüzün kodu ve stili (web/ ile aynı)
     model.onnx        STGNN (0,9 MB)
     veri/meta.json    boyutlar, normalizasyon, zaman ekseni, doğrulama örneği
     veri/dugumler.json
@@ -94,7 +95,8 @@ def main() -> None:
         json.dumps(performans(m, test_bas), ensure_ascii=False), encoding="utf-8")
 
     shutil.copy(MODEL_DIZIN / "stgnn.onnx", SITE / "model.onnx")
-    shutil.copy(config.KOK / "web" / "statik.js", SITE / "statik.js")
+    for ad in ("statik.js", "app.js", "stil.css"):
+        shutil.copy(config.KOK / "web" / ad, SITE / ad)
     html = (config.KOK / "web" / "index.html").read_text(encoding="utf-8")
     enjekte = ('<script>window.IKIZ_STATIK = true;</script>\n'
                '<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.min.js"></script>\n'

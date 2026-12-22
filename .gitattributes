@@ -1,3 +1,5 @@
 *.bin binary
 *.onnx binary
 *.png binary
+# site/ klasörü `python -m ikiz.statik` ile web/'den üretiliyor: dil istatistiğine katma
+site/** linguist-generated
