@@ -149,6 +149,53 @@
   .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--ink-2);
     border-top-color: transparent; border-radius: 50%; animation: d .8s linear infinite; vertical-align: -2px; }
   @keyframes d { to { transform: rotate(360deg); } }
+  #orta .daralt { display: none; }
+
+  /* ---------- telefon: menü üstte yatay şerit, paneller haritanın üstünde ve altında ---------- */
+  @media (max-width: 760px) {
+    :root { --menu: 0px; --ust: 78px; }
+    html, body { overflow: hidden; }
+    #menu { right: 0; bottom: auto; width: auto; height: var(--ust); padding: 8px 8px 0; border-right: 0;
+      border-bottom: 1px solid var(--line); }
+    #menu .marka { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #menu .marka small, #menu .grup, #menu .alt { display: none; }
+    #menu nav { flex-direction: row; margin-top: 4px; overflow-x: auto; scrollbar-width: none; }
+    #menu nav::-webkit-scrollbar { display: none; }
+    #menu a { flex: none; padding: 8px 10px; gap: 6px; white-space: nowrap; }
+    #harita { top: var(--ust) !important; left: 0 !important; }
+    .maplibregl-ctrl-bottom-right { display: none; }
+
+    #orta { top: calc(var(--ust) + 8px); left: 8px; right: 8px; width: auto; max-height: 40%; padding: 10px 12px; }
+    #orta h2.baslik { display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+    #orta .daralt { display: inline; color: var(--ink-2); font-size: 13px; }
+    #orta.kapali > div:not(.sekmeler) { display: none; }
+    #orta.kapali h2.baslik { margin: 0; }
+
+    /* özet paneli: telefonda yalnızca renk açıklaması ve görünüm düğmeleri, zaman çubuğunun hemen üstünde */
+    #sol { top: auto; right: 8px; left: 8px; width: auto; bottom: calc(var(--altH, 120px) + 16px); padding: 8px 12px; }
+    #sol .buyuk, #sol .lejant-satir { display: none; }
+    #sol > div[style] { margin-top: 0 !important; }
+    #sol .form-satir { display: inline-flex; width: 48%; margin: 8px 0 0; }
+    #sol .form-satir label { width: auto; }
+
+    #alt { left: 8px; right: 8px; bottom: 8px; width: auto; transform: none; padding: 8px 10px; }
+    .alt-satir { flex-wrap: wrap; gap: 8px; }
+    .alt-satir select { flex: 1; min-width: 0; }
+    #zamanEtiket { min-width: 0; font-size: 12px; }
+    .alt-satir input[type=range] { flex: 1 1 100% !important; order: 5; }
+    .alt-satir .segment { flex: 1 1 100%; order: 6; }
+
+    .sayfa { top: var(--ust); left: 0; padding: 16px 14px calc(var(--altH, 120px) + 24px); }
+    .sayfa h1 { font-size: 20px; }
+    .izgara.k4 { grid-template-columns: 1fr 1fr; }
+    .izgara.k2, .izgara.k3 { grid-template-columns: 1fr !important; }
+    .sayfa .form-satir { flex-wrap: wrap; }
+    .sayfa .form-satir select { flex: 1 1 60%; min-width: 0; }
+    .stat .d { font-size: 22px; }
+    .kart { padding: 12px 14px; overflow-x: auto; }
+    .akis { flex-direction: column; }
+    .akis .ok { transform: rotate(90deg); }
+  }
 </style>
 </head>
 <body>
@@ -288,7 +335,7 @@
     <button data-sekme="yolculuk" aria-pressed="false">Yolculuk</button>
     <button data-sekme="olaylar" aria-pressed="false">Olaylar</button>
   </div>
-  <h2 class="baslik" id="ortaBaslik">Senaryo</h2>
+  <h2 class="baslik"><span id="ortaBaslik">Senaryo</span><span class="daralt" aria-hidden="true">▲ gizle</span></h2>
   <div id="sekme-harita">
     <div class="form-satir"><label>Ne olsun?</label>
       <div class="segment kucuk" id="senSiddet"><button data-h="5" aria-pressed="true">Tam kapanma</button><button data-h="15" aria-pressed="false">Ağır</button><button data-h="30" aria-pressed="false">Hafif</button></div></div>
@@ -432,10 +479,15 @@ function rota(a, b, hiz, tercih = "hizli") {   // Dijkstra: en hızlı (süre) y
 }
 
 /* ---------- harita ---------- */
+// Telefonlar 3x piksel yoğunluğuyla çizer: harita + deck.gl iki ayrı WebGL tuvaliyle belleği aşıp
+// sekmeyi çökertiyordu ("Hay aksi"). Telefonda çözünürlüğü sınırla ve kenar yumuşatmayı kapat.
+const MOBIL = matchMedia("(max-width: 760px)").matches;
+const PIKSEL = Math.min(window.devicePixelRatio || 1, MOBIL ? 1.5 : 2);
 const harita = new maplibregl.Map({
   container: "harita",
   style: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
-  center: [29.0, 41.0], zoom: 10.25, pitch: 52, bearing: -12, antialias: true,
+  center: [29.0, 41.0], zoom: MOBIL ? 9.3 : 10.25, pitch: MOBIL ? 45 : 52, bearing: -12,
+  antialias: !MOBIL, pixelRatio: PIKSEL, maxPitch: 60,
 });
 harita.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
 const STIL = new URLSearchParams(location.search).get("stil") || "nokta";
@@ -449,8 +501,17 @@ function trafikRengi(h) {
   }
   return DURAKLAR[DURAKLAR.length - 1][1];
 }
-const katman = new deck.MapboxOverlay({ interleaved: false, layers: [] });
+const katman = new deck.MapboxOverlay({ interleaved: false, useDevicePixels: PIKSEL, layers: [] });
 harita.addControl(katman);
+
+// Telefonda paneller zaman çubuğunun yüksekliğine göre yerleşir; üst panel başlığa dokununca katlanır
+new ResizeObserver(([g]) => document.documentElement.style.setProperty("--altH", Math.ceil(g.target.offsetHeight) + "px"))
+  .observe(document.getElementById("alt"));
+document.querySelector("#orta h2.baslik").addEventListener("click", () => {
+  if (!MOBIL) return;
+  const kapali = document.getElementById("orta").classList.toggle("kapali");
+  document.querySelector("#orta .daralt").textContent = kapali ? "▼ göster" : "▲ gizle";
+});
 
 function suankiDegerler() {
   const v = durum.veri; if (!v) return null;
